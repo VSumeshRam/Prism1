@@ -30,6 +30,7 @@ runner continues to send the signal to Slack / MT5 as normal.
 
 from __future__ import annotations
 
+import csv
 import json
 import logging
 import os
@@ -113,6 +114,33 @@ def write_signal_audit(
         line = json.dumps(record, default=str, ensure_ascii=False)
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
+
+        # --- CSV Mirror ---
+        csv_path = path.with_suffix(".csv")
+        csv_exists = csv_path.exists()
+        with open(csv_path, "a", newline="", encoding="utf-8") as csv_file:
+            writer = csv.writer(csv_file)
+            if not csv_exists:
+                writer.writerow([
+                    "date", "instrument", "direction", "entry intent",
+                    "SL/TP", "mode (PAPER/LIVE/BLOCKED)", "gate failed", "outcome"
+                ])
+            
+            sl = getattr(signal, "sl", "")
+            tp = getattr(signal, "tp1", getattr(signal, "tp", ""))
+            sltp = f"{sl}/{tp}" if sl and tp else str(sl or tp)
+            
+            writer.writerow([
+                when.isoformat(),
+                getattr(signal, "instrument", ""),
+                getattr(signal, "direction", ""),
+                getattr(signal, "entry", ""),
+                sltp,
+                getattr(signal, "mode", ""),
+                getattr(signal, "gate_failed", ""),
+                getattr(signal, "outcome", "")
+            ])
+
         return path
     except Exception as exc:  # noqa: BLE001 — audit must not propagate
         logger.error(
